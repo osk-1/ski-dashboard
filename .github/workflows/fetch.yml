@@ -63,9 +63,16 @@ jobs:
           uv run --locked --no-dev python run.py build
           jq -r '.sources | to_entries[] | "\(.key): \(.value.failures) failures"' build/weather/v1/index.json
           ls -l build/weather/v1
+          cd ..
+          uv run --locked --no-dev --project weather python -c 'import sys; sys.path.insert(0, "weather"); from pathlib import Path; from store import Folder; import fetch; fetch.main(Folder(Path("weather/build")).read)'
+          jq -r '.stations[] | "\(.name): hs \(.hs) n24 \(.n24) lt \(.lt) wg \(.wg) \(.date) \(.flags | tojson)"' data/stations.json
+          jq -r '.sources | tojson' data/health.json
+          jq -r '.regions | keys | tojson' data/danger.json
 
   deploy:
-    if: github.ref == 'refs/heads/main'
+    needs: collect
+    # a failed collect run is an alarm, not a reason to leave the page old
+    if: ${{ !cancelled() && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest
     concurrency:
       group: pages
@@ -99,32 +106,18 @@ jobs:
           fi
           echo "run=$run" >> "$GITHUB_OUTPUT"
           echo "gate: run=$run"
-      - name: Download live data
-        # The generated data files are no longer in git (regions.json is); download them from the live site.
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         if: steps.gate.outputs.run == 'true'
+      - name: Build the data from R2
+        if: steps.gate.outputs.run == 'true'
+        env:
+          R2_ACCESS_KEY_ID: ${{ secrets.WEATHER_R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.WEATHER_R2_SECRET_ACCESS_KEY }}
+        # the live hourly.json reaches further back than the collected files may; without it the charts start later
         run: |
           mkdir -p data
-          for f in stations hourly; do
-            curl -fsS --retry 5 --retry-delay 5 --retry-all-errors "$LIVE/$f.json?t=$(date +%s)" -o "data/$f.json"
-          done
-          # optional: health.json is rewritten each run and fetch.py does not read it back, so a missing copy is fine;
-          # danger.json is optional too: fetch.py starts it empty if missing and it is only written once a bulletin has loaded, so requiring it could lock the pipeline out
-          for f in health danger; do
-            curl -fsS --retry 5 --retry-delay 5 --retry-all-errors "$LIVE/$f.json?t=$(date +%s)" -o "data/$f.json" || rm -f "data/$f.json"
-          done
-      - name: Data-loss guard
-        if: steps.gate.outputs.run == 'true'
-        run: |
-          python3 - <<'PY'
-          import json
-          # stations.json only: an unreadable hourly.json must stay recoverable (fetch.py starts it empty and backfills)
-          s = json.load(open("data/stations.json"))
-          assert s.get("stations"), "stations.json empty"
-          PY
-      # on push (code deploy) an upstream outage must not block shipping; the downloaded live data is redeployed
-      - if: steps.gate.outputs.run == 'true'
-        continue-on-error: ${{ github.event_name == 'push' }}
-        run: python3 fetch.py
+          curl -fsS --retry 5 --retry-delay 5 --retry-all-errors "$LIVE/hourly.json?t=$(date +%s)" -o data/hourly.json || rm -f data/hourly.json
+          uv run --locked --no-dev --project weather python fetch.py
       - name: Assemble site
         if: steps.gate.outputs.run == 'true'
         run: |

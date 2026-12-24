@@ -18,13 +18,23 @@ import web
 from history import latest, merge, week
 from model import Reading, Station, utc
 from schedule import OPENS, VIENNA, is_due, is_open
-from sources import bulletins, buses, geosphere, openmeteo, snowgrid, tirol
+from sources import (
+    bulletins,
+    buses,
+    geosphere,
+    openmeteo,
+    snowgrid,
+    tirol,
+    vorarlberg,
+)
 from store import R2, Folder, Store
 
 # why: copies of arlberg-map's content/. Change them there first.
 AREA = Path(__file__).parent / "area.geojson"
 STOPS = Path(__file__).parent / "stops.toml"
-STATIONS = {"tirol": tirol, "geosphere": geosphere}
+STATIONS = {"tirol": tirol, "geosphere": geosphere, "vorarlberg": vorarlberg}
+# why: just off the map, but on the ski-dashboard page.
+ALSO = {"KSPI2"}
 # why: not shown, but their history is kept in case that changes.
 HIDDEN = {
     # why: not wanted on the map.
@@ -124,19 +134,22 @@ class Feed:
         return result
 
     def stations(self) -> list[dict]:
-        """Update the stations and their history. Gives the ones the app shows."""
+        """Update the stations and their history. Gives every one, shown or not."""
         old = (self.store.read("stations.json") or {"stations": []})["stations"]
-        new = []
+        known = (self.store.read("stations-all.json") or {"stations": []})["stations"]
+        new, every = [], []
         for name, source in STATIONS.items():
             found = self.attempt(name, source.ATTRIBUTION, lambda n=name: self.ask(n))
             if found is None:
                 new += [station for station in old if station["source"] == name]
+                every += [station for station in known if station["source"] == name]
                 continue
             # why: one at a time, the files took half the run's time.
             with ThreadPoolExecutor(8) as pool:
                 histories = pool.map(lambda it: self.keep(*it), found)
             for (station, _), history in zip(found, histories, strict=True):
-                if station.id in HIDDEN:
+                every.append(asdict(station) | {"source": name})
+                if station.id in HIDDEN or name == "vorarlberg":
                     continue
                 new.append(
                     asdict(station)
@@ -148,7 +161,8 @@ class Feed:
                     }
                 )
         self.store.write("stations.json", {"stations": new})
-        return new
+        self.store.write("stations-all.json", {"stations": every})
+        return every
 
     def keep(self, station: Station, readings: list[Reading]) -> dict:
         """Add the new readings to a station's history."""
@@ -171,7 +185,8 @@ class Feed:
             station.id: station
             for found, _ in parsed
             for station in found
-            if west <= station.lon <= east and south <= station.lat <= north
+            if station.id in ALSO
+            or (west <= station.lon <= east and south <= station.lat <= north)
         }
         if not stations:
             msg = "no station lies on the map"
@@ -207,7 +222,12 @@ class Feed:
             lambda: openmeteo.parse(self.get(openmeteo.address(stations)), stations),
         )
         if places is not None:
-            self.store.write("forecast.json", {"places": places})
+            shown = self.store.read("stations.json") or {"stations": []}
+            ids = {station["id"] for station in shown["stations"]}
+            self.store.write(
+                "forecast.json", {"places": [p for p in places if p["id"] in ids]}
+            )
+            self.store.write("forecast-all.json", {"places": places})
 
     def snow(self, *, anyway: bool = False) -> None:
         """Update the snow depth. It changes once a day."""
@@ -280,7 +300,7 @@ class Feed:
         if any(self.due("stations", name, anyway=anyway) for name in STATIONS):
             stations = self.stations()
         else:
-            stations = (self.store.read("stations.json") or {}).get("stations", [])
+            stations = (self.store.read("stations-all.json") or {}).get("stations", [])
         if stations:
             self.forecast(stations, anyway=anyway)
         if not self.asked:

@@ -1,12 +1,13 @@
 """National stations of GeoSphere Austria. Wind comes in m/s."""
 
 import json
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 from model import (
     DIRECTION,
     GUST,
     HUMIDITY,
+    PRECIPITATION,
     SNOW_HEIGHT,
     TEMPERATURE,
     WIND,
@@ -17,6 +18,8 @@ from model import (
 from web import Get
 
 ADDRESS = "https://dataset.api.hub.geosphere.at/v1/station/"
+RAIN = "RR"
+HOUR = timedelta(hours=1)
 ATTRIBUTION = "Data source: GeoSphere Austria - https://data.hub.geosphere.at"
 STATIONS = {
     "11311": ("St. Anton (Tal)", 1304),
@@ -34,11 +37,26 @@ FIELDS = {
 }
 
 
+def _rain(station: str, times: list[datetime], values: list) -> list[Reading]:
+    """Add up the six ten-minute amounts that end at each full hour."""
+    by_time = dict(zip(times, values, strict=True))
+    readings = []
+    for end in (time for time in times if not time.minute):
+        parts = [by_time.get(end - timedelta(minutes=10 * i)) for i in range(6)]
+        if None not in parts:
+            total = round(sum(parts), 1)
+            readings.append(Reading(station, PRECIPITATION, utc(end), total))
+    return readings
+
+
 def fetch(get: Get, since: datetime, now: datetime) -> list[bytes]:
     """Get everything since the last run, and the newest values."""
     query = (
-        f"tawes-v1-10min?parameters={','.join(FIELDS)}&station_ids={','.join(STATIONS)}"
+        f"tawes-v1-10min?parameters={','.join(FIELDS)},{RAIN}"
+        f"&station_ids={','.join(STATIONS)}"
     )
+    # why: an hour's rain needs all of its six parts.
+    since = min(since, now.replace(minute=0, second=0, microsecond=0) - HOUR)
     start, end = (f"{time.astimezone(UTC):%Y-%m-%dT%H:%M}" for time in (since, now))
     return [
         get(f"{ADDRESS}historical/{query}&start={start}&end={end}"),
@@ -49,7 +67,8 @@ def fetch(get: Get, since: datetime, now: datetime) -> list[bytes]:
 def parse(raw: bytes) -> tuple[list[Station], list[Reading]]:
     """Read one reply: a list of times, and as many values for each field."""
     reply = json.loads(raw)
-    times = [utc(datetime.fromisoformat(time)) for time in reply["timestamps"]]
+    moments = [datetime.fromisoformat(time) for time in reply["timestamps"]]
+    times = [utc(time) for time in moments]
     stations, readings = [], []
     for feature in reply["features"]:
         number = feature["properties"]["station"]
@@ -58,6 +77,9 @@ def parse(raw: bytes) -> tuple[list[Station], list[Reading]]:
         lon, lat = feature["geometry"]["coordinates"][:2]
         stations.append(Station(station, name, lon, lat, elevation))
         for key, values in feature["properties"]["parameters"].items():
+            if key == RAIN:
+                readings += _rain(station, moments, values["data"])
+                continue
             field, factor = FIELDS[key]
             # why: the fields are measured at different times, so some are still empty.
             readings += [

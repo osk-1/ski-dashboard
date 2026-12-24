@@ -9,6 +9,7 @@ from model import (
     DIRECTION,
     GUST,
     HUMIDITY,
+    NEW_SNOW,
     SNOW_CHANGE,
     SNOW_HEIGHT,
     SURFACE,
@@ -24,8 +25,7 @@ ADDRESS = "https://static.avalanche.report/weather_stations/"
 ATTRIBUTION = "Stations: Lawinenwarndienst Tirol, avalanche.report, CC BY 4.0"
 # why: after a few dozen files the server often lets connections hang.
 MOST_HOURS = 12
-# why: no N24, it also comes from places without a snow sensor.
-SNOW = {"HS": SNOW_HEIGHT, "HSD24": SNOW_CHANGE}
+SNOW = {"HS": SNOW_HEIGHT, "HSD24": SNOW_CHANGE, "N24": NEW_SNOW}
 OTHER = {
     "LT": TEMPERATURE,
     "OFT": SURFACE,

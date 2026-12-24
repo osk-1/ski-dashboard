@@ -9,7 +9,15 @@ from zipfile import ZipFile
 import pytest
 
 from model import Reading, Station
-from sources import bulletins, buses, geosphere, openmeteo, snowgrid, tirol
+from sources import (
+    bulletins,
+    buses,
+    geosphere,
+    openmeteo,
+    snowgrid,
+    tirol,
+    vorarlberg,
+)
 
 
 def tirol_file(number: str | None, **values: object) -> bytes:
@@ -332,3 +340,18 @@ def test_a_timetable_that_has_ended_is_refused() -> None:
     # Nor may it replace a copy that goes further.
     with pytest.raises(ValueError, match="ended"):
         buses.parse([[old]], {}, date(2026, 12, 1), stored=date(2027, 4, 11))
+
+
+def test_rain_is_only_added_up_over_a_whole_hour() -> None:
+    """A part of an hour would look like little rain."""
+    rows = "".join(
+        f"2026-12-23T{hour:02}:{minute:02}:00Z -0.02 0.1\n"
+        for hour, minute in [(9, 0), *((9, m) for m in range(5, 60, 5)), (10, 0)]
+    )
+    text = "ZURS1\n[HEADER]\nfields = timestamp HS PSUM\nnodata = -999\n[DATA]\n"
+    _, readings = vorarlberg.parse((text + rows).encode())
+    assert [(r.field, r.time, r.value) for r in readings] == [
+        ("snowHeight", "2026-12-23T09:00Z", 0),
+        ("snowHeight", "2026-12-23T10:00Z", 0),
+        ("precipitation", "2026-12-23T10:00Z", 1.2),
+    ]

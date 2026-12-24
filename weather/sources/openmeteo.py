@@ -15,6 +15,7 @@ FIELDS = {
     "wind_direction_10m": ("windDirection", "°"),
     "precipitation": ("precipitation", "mm"),
     "snowfall": ("snowfall", "cm"),
+    "snow_depth": ("snowDepth", "m"),
 }
 
 
