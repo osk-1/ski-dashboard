@@ -6,6 +6,8 @@ from datetime import UTC, datetime
 
 SNOW_HEIGHT = "snowHeight"
 SNOW_CHANGE = "snowChange24h"
+NEW_SNOW = "newSnow24h"
+PRECIPITATION = "precipitation"
 TEMPERATURE = "temperature"
 SURFACE = "surfaceTemperature"
 HUMIDITY = "humidity"
