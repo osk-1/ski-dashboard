@@ -190,14 +190,15 @@ def test_new_snow_is_close_in_the_boxes_and_counts_the_right_hours() -> None:
     def get(url: str) -> bytes:
         """Snow 1 cm an hour, but only in the north-west corner of the map."""
         query = parse_qs(urlsplit(url).query)
+        names = query["hourly"][0].split(",")
         replies = [
             {
                 "utc_offset_seconds": 0,
                 "hourly_units": {"snowfall": "cm"},
-                "hourly": {
-                    "time": times,
-                    "snowfall": [float(float(lat) > 47.19 and float(lon) < 10.02)]
-                    * 144,
+                "hourly": {"time": times}
+                | {name: [1.0] * 144 for name in names}
+                | {
+                    "snowfall": [float(float(lat) > 47.19 and float(lon) < 10.02)] * 144
                 },
             }
             for lat, lon in zip(
@@ -209,34 +210,36 @@ def test_new_snow_is_close_in_the_boxes_and_counts_the_right_hours() -> None:
         return json.dumps(replies).encode()
 
     box = [[10.0, 47.19], [10.02, 47.19], [10.02, 47.2], [10.0, 47.2], [10.0, 47.19]]
-    found = openmeteo.fetch_snow(
+    found = openmeteo.fetch_overlays(
         get, (10.0, 47.0, 10.4, 47.2), [box], now, pauses.append
     )
     assert found["time"] == "2026-12-23T09:00Z"
-    assert len(found["ahead"]) == 27 * 26 * len(found["heights"])
-    assert [found[name][0] for name in ("fresh", "ahead24", "ahead")] == [24, 24, 72]
-    assert found["ahead"][3] == 0
+    assert len(found["snow"]) == len(found["hours"])
+    assert len(found["snow"][0]) == 27 * 26 * len(found["heights"])
+    assert (found["snow"][0][0], found["snow"][0][3]) == (3, 0)
     assert pauses == []
 
 
 def test_new_snow_with_a_missing_hour_has_no_value() -> None:
     """A gap must never look like no snow."""
-    reply = {
-        "utc_offset_seconds": 0,
-        "hourly_units": {"snowfall": "cm"},
-        "hourly": {"time": [], "snowfall": []},
-    }
 
     def get(url: str) -> bytes:
         """Answer every point without any hour."""
-        points = parse_qs(urlsplit(url).query)["latitude"][0].split(",")
-        return json.dumps([reply] * len(points)).encode()
+        query = parse_qs(urlsplit(url).query)
+        names = query["hourly"][0].split(",")
+        reply = {
+            "utc_offset_seconds": 0,
+            "hourly_units": {},
+            "hourly": {"time": []} | {name: [] for name in names},
+        }
+        return json.dumps([reply] * len(query["latitude"][0].split(","))).encode()
 
     now = datetime(2026, 12, 23, 9, tzinfo=UTC)
+    bounds = (10.0, 47.0, 10.4, 47.2)
     with pytest.raises(ValueError, match="points"):
-        openmeteo.fetch_snow(lambda _: b"[]", (10.0, 47.0, 10.4, 47.2), [], now)
-    found = openmeteo.fetch_snow(get, (10.0, 47.0, 10.4, 47.2), [], now, lambda _: None)
-    assert set(found["ahead"]) == {None}
+        openmeteo.fetch_overlays(lambda _: b"[]", bounds, [], now)
+    found = openmeteo.fetch_overlays(get, bounds, [], now, lambda _: None)
+    assert {cm for picture in found["snow"] for cm in picture} == {None}
 
 
 def test_snow_depth_lies_where_it_belongs() -> None:

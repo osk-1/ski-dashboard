@@ -46,7 +46,8 @@ BULLETINS = {
 }
 FORECAST = "forecast"
 SNOW = "snow"
-NEW_SNOW = "new-snow"
+OVERLAYS = "overlays"
+CLOUDS = "clouds"
 BUSES = "buses"
 # why: winter's times change around its start and end. Pairs are (month, day).
 BUS_WEEKS = (((12, 1), (12, 21)), ((3, 25), (4, 14)))
@@ -219,20 +220,27 @@ class Feed:
         if depth is not None:
             self.store.write("snow.json", depth)
 
-    def new_snow(self, *, anyway: bool = False) -> None:
-        """Update the new snow, fallen and to come, when it is due."""
-        # why: as seldom as the forecast, its many points use up the free calls.
-        if not self.due("forecast", NEW_SNOW, anyway=anyway):
-            return
-        found = self.attempt(
-            NEW_SNOW,
-            openmeteo.ATTRIBUTION,
-            lambda: openmeteo.fetch_snow(
-                self.get, map_bounds(), detail_boxes(), self.now
+    def overlays(self, *, anyway: bool = False) -> None:
+        """Update what the map shows hour by hour, when it is due."""
+        for name, fetch in (
+            (
+                OVERLAYS,
+                lambda: openmeteo.fetch_overlays(
+                    self.get, map_bounds(), detail_boxes(), self.now
+                ),
             ),
-        )
-        if found is not None:
-            self.store.write("snowfall.json", found)
+            # why: on its own, so that a fault in the clouds keeps the snow.
+            (
+                CLOUDS,
+                lambda: openmeteo.fetch_clouds(self.get, map_bounds(), self.now),
+            ),
+        ):
+            # why: as seldom as the forecast, the many points use up the free calls.
+            if not self.due("forecast", name, anyway=anyway):
+                continue
+            found = self.attempt(name, openmeteo.ATTRIBUTION, fetch)
+            if found is not None:
+                self.store.write(f"{name}.json", found)
 
     def buses_due(self, today: date) -> bool:
         """Tell whether to read the bus times: the files are large, so seldom."""
@@ -266,7 +274,7 @@ class Feed:
         """Do what is due. Gives the sources that have now failed for too long."""
         self.bulletins(anyway=anyway)
         self.snow(anyway=anyway)
-        self.new_snow(anyway=anyway)
+        self.overlays(anyway=anyway)
         self.buses(asked=buses_now)
         # why: last, as its many files slow the Tirol bulletin's server.
         if any(self.due("stations", name, anyway=anyway) for name in STATIONS):

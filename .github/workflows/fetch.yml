@@ -11,6 +11,10 @@ on:
         description: Skip the time-window and freshness gate
         type: boolean
         default: false
+      buses:
+        description: Fetch the bus times now
+        type: boolean
+        default: false
   push:
     branches: [main]
 
@@ -44,11 +48,12 @@ jobs:
           # the backup cron fails, so that an email is sent, if the external scheduler has stopped
           WATCH: ${{ github.event_name == 'schedule' && '--watch' || '' }}
           ALL: ${{ inputs.force && '--all' || '' }}
+          BUSES: ${{ inputs.buses && '--buses' || '' }}
         run: |
           for name in R2_ACCESS_KEY_ID R2_SECRET_ACCESS_KEY; do
             test -n "${!name}" || { echo "The WEATHER_$name secret is missing in GitHub."; exit 1; }
           done
-          uv run --locked --no-dev python run.py ${WATCH:+"$WATCH"} ${ALL:+"$ALL"}
+          uv run --locked --no-dev python run.py ${WATCH:+"$WATCH"} ${ALL:+"$ALL"} ${BUSES:+"$BUSES"}
       # Started by hand on a branch: shows whether every source can still be read. Nothing is stored.
       - if: github.ref != 'refs/heads/main'
         env:
