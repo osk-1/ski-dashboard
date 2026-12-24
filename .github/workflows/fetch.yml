@@ -48,7 +48,7 @@ jobs:
           for name in R2_ACCESS_KEY_ID R2_SECRET_ACCESS_KEY; do
             test -n "${!name}" || { echo "The WEATHER_$name secret is missing in GitHub."; exit 1; }
           done
-          uv run --locked --no-dev python run.py $WATCH $ALL
+          uv run --locked --no-dev python run.py ${WATCH:+"$WATCH"} ${ALL:+"$ALL"}
       # Started by hand on a branch: shows whether every source can still be read. Nothing is stored.
       - if: github.ref != 'refs/heads/main'
         env:
