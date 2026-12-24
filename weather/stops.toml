@@ -1,0 +1,11 @@
+# Bus stops by their OpenStreetMap number, copied from arlberg-map content/pois.toml.
+[bus_stops]
+"node/1185028767" = "at:48:1226"
+"node/1781591917" = "at:48:1264"
+"node/11112665452" = "at:47:61389"
+"node/1036627196" = "at:47:64938"
+"node/1036218602" = "at:47:61099"
+"node/1042502312" = "at:47:64940"
+"node/11112665498" = "at:47:62208"
+"node/1082888671" = "at:47:61096"
+"node/3801531798" = "at:48:376"

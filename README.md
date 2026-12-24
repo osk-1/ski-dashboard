@@ -22,8 +22,30 @@ To record now: Actions tab → "Record snow data" → Run workflow, tick `force`
 
 1. Settings → Pages → Source: **GitHub Actions**.
 2. Fine-grained personal access token: repository access only `osk-1/ski-dashboard`, permission Actions: Read and write, with an expiry (note the renewal date).
-3. External scheduler (e.g. cron-job.org, timezone Europe/Vienna) jobs `0 6,7 * * *`, `0,30 8-14 * * *`, `0 15-19 * * *`, each `POST https://api.github.com/repos/osk-1/ski-dashboard/actions/workflows/fetch.yml/dispatches` with headers `Authorization: Bearer <token>`, `Accept: application/vnd.github+json` and body `{"ref":"main"}`.
-   Add a fourth job, weekly, `PUT https://api.github.com/repos/osk-1/ski-dashboard/actions/workflows/fetch.yml/enable` with the same headers (no body). GitHub disables scheduled workflows in public repositories after 60 days without repository activity, and data commits are not made, so a quiet summer counts; this job keeps the workflow enabled. Put the token's expiry date in a calendar too.
+3. External scheduler (e.g. cron-job.org, timezone Europe/Vienna) job `*/10 4-21 * * *`: `POST https://api.github.com/repos/osk-1/ski-dashboard/actions/workflows/fetch.yml/dispatches` with headers `Authorization: Bearer <token>`, `Accept: application/vnd.github+json` and body `{"ref":"main"}`. The dashboard itself still only updates 06:00–20:00 and when its data is over 20 min old.
+   Add a second job, weekly, `PUT https://api.github.com/repos/osk-1/ski-dashboard/actions/workflows/fetch.yml/enable` with the same headers (no body). GitHub disables scheduled workflows in public repositories after 60 days without repository activity, and data commits are not made, so a quiet summer counts; this job keeps the workflow enabled. Put the token's expiry date in a calendar too.
+
+## Weather for the 3D map
+
+`weather/` collects the weather for [arlberg-map](https://github.com/osk-1/arlberg-map) and writes it to its private Cloudflare R2 bucket (`arlberg-weather`). It is the `collect` job of `fetch.yml`, so the same scheduler starts it. `weather/schedule.py` holds what is due when, in Vienna time:
+
+| Data | When |
+|---|---|
+| Station readings | every 10 min 07:00–17:00, else hourly |
+| Avalanche bulletins | 05:30, 09:30, 13:30, 17:30, 21:30 |
+| Forecast and new snow | every 3 h from 04:00 |
+| Snow depth | 09:00 |
+| Bus times | once a week around the season's changes |
+
+Nothing is collected from 22:00 to 04:00. A source that fails is tried again after an hour (stations: next slot); the third failure in a row fails the run, then once a day.
+
+Setup: repository secrets `WEATHER_R2_ACCESS_KEY_ID`, `WEATHER_R2_SECRET_ACCESS_KEY` (an R2 token for that bucket only), `MVO_USERNAME`, `MVO_PASSWORD` (bus times). Run logs of this public repository are public. To test on a branch: Actions → "Record snow data" → Run workflow on that branch, which reads every source and stores nothing.
+
+The app in arlberg-map reads these files, so a change of their format needs a pull request there too.
+
+```bash
+cd weather && uv run pytest && uv run python run.py build
+```
 
 ## Stations
 

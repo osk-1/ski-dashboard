@@ -1,0 +1,36 @@
+[project]
+name = "weather"
+version = "0"
+requires-python = ">=3.13"
+dependencies = ["boto3==1.45.7"]
+
+[dependency-groups]
+dev = ["pytest==9.2.0", "ruff==0.17.8"]
+
+[tool.uv]
+package = false
+
+[tool.ruff.lint]
+select = ["ALL"]
+ignore = [
+  "CPY001", # no copyright notice needed
+  "COM812", # clashes with the formatter
+  "D203",   # clashes with D211
+  "D213",   # clashes with D212
+  "D1",     # docstrings are not required, the types say the rest
+  "S101",   # pytest uses assert
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["PLR2004"] # expected values are the point of a test
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+
+[tool.ruff.lint.flake8-tidy-imports.banned-api]
+"pytest.skip".msg = "Fix or delete the test instead of skipping it."
+"pytest.importorskip".msg = "Fix or delete the test instead of skipping it."
+"pytest.xfail".msg = "Fix or delete the test instead of skipping it."
+"pytest.mark.skip".msg = "Fix or delete the test instead of skipping it."
+"pytest.mark.skipif".msg = "Fix or delete the test instead of skipping it."
+"pytest.mark.xfail".msg = "Fix or delete the test instead of skipping it."
