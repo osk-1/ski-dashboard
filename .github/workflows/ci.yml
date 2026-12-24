@@ -25,6 +25,18 @@ jobs:
       - run: ruff format --check .
       - run: python3 -m unittest discover tests
 
+  weather:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: weather
+    steps:
+      - uses: actions/checkout@v5
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - run: uv run --locked ruff check .
+      - run: uv run --locked ruff format --check .
+      - run: uv run --locked pytest
+
   js:
     runs-on: ubuntu-latest
     steps:

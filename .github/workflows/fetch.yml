@@ -16,19 +16,59 @@ on:
 
 permissions:
   contents: read
-  pages: write
-  id-token: write
-
-concurrency:
-  group: pages
-  cancel-in-progress: false
 
 env:
   LIVE: https://osk-1.github.io/ski-dashboard/data
 
 jobs:
+  # The 3D map's weather, written to Cloudflare R2. It decides itself what is due (weather/schedule.py).
+  collect:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    concurrency:
+      # Two runs at once could undo each other's history. The next one waits.
+      group: weather-${{ github.ref }}
+      cancel-in-progress: false
+    defaults:
+      run:
+        working-directory: weather
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - if: github.ref == 'refs/heads/main'
+        env:
+          R2_ACCESS_KEY_ID: ${{ secrets.WEATHER_R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.WEATHER_R2_SECRET_ACCESS_KEY }}
+          MVO_USERNAME: ${{ secrets.MVO_USERNAME }}
+          MVO_PASSWORD: ${{ secrets.MVO_PASSWORD }}
+          # the backup cron fails, so that an email is sent, if the external scheduler has stopped
+          WATCH: ${{ github.event_name == 'schedule' && '--watch' || '' }}
+          ALL: ${{ inputs.force && '--all' || '' }}
+        run: |
+          for name in R2_ACCESS_KEY_ID R2_SECRET_ACCESS_KEY; do
+            test -n "${!name}" || { echo "The WEATHER_$name secret is missing in GitHub."; exit 1; }
+          done
+          uv run --locked --no-dev python run.py $WATCH $ALL
+      # Started by hand on a branch: shows whether every source can still be read. Nothing is stored.
+      - if: github.ref != 'refs/heads/main'
+        env:
+          MVO_USERNAME: ${{ secrets.MVO_USERNAME }}
+          MVO_PASSWORD: ${{ secrets.MVO_PASSWORD }}
+        run: |
+          uv run --locked --no-dev python run.py build
+          jq -r '.sources | to_entries[] | "\(.key): \(.value.failures) failures"' build/weather/v1/index.json
+          ls -l build/weather/v1
+
   deploy:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    concurrency:
+      group: pages
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
     timeout-minutes: 20
     environment:
       name: github-pages

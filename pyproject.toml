@@ -1,7 +1,7 @@
 [tool.ruff]
 line-length = 160  # fetch.py already uses long one-line dict/list literals
 target-version = "py312"
-extend-exclude = ["node_modules"]
+extend-exclude = ["node_modules", "weather"]  # weather/ has its own pyproject.toml
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I"]  # pycodestyle, pyflakes, import order
