@@ -15,6 +15,7 @@ from pathlib import Path
 from zipfile import BadZipFile
 
 import web
+from correct import correct
 from history import latest, merge, week
 from model import Reading, Station, utc
 from schedule import OPENS, VIENNA, is_due, is_open
@@ -237,8 +238,14 @@ class Feed:
         depth = self.attempt(
             SNOW, snowgrid.ATTRIBUTION, lambda: snowgrid.parse(self.get(address))
         )
-        if depth is not None:
-            self.store.write("snow.json", depth)
+        if depth is None:
+            return
+        shown = self.store.read("stations.json") or {"stations": []}
+        try:
+            depth = correct(depth, shown["stations"], self.now)
+        except FAULTS:  # why: the model alone is better than an old picture.
+            sys.stderr.write(f"not corrected:\n{traceback.format_exc()}\n")
+        self.store.write("snow.json", depth)
 
     def overlays(self, *, anyway: bool = False) -> None:
         """Update what the map shows hour by hour, when it is due."""

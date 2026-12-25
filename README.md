@@ -41,6 +41,8 @@ Nothing is collected from 22:00 to 04:00. A source that fails is tried again aft
 
 Setup: repository secrets `WEATHER_R2_ACCESS_KEY_ID`, `WEATHER_R2_SECRET_ACCESS_KEY` (an R2 token for that bucket only), `MVO_USERNAME`, `MVO_PASSWORD` (bus times). Run logs of this public repository are public. To test on a branch: Actions → "Record snow data" → Run workflow on that branch, which reads every source and stores nothing.
 
+`snow.json` holds GeoSphere's model in `cm` and, when at least three stations have a fresh value, a `corrected` copy moved towards them (`weather/correct.py`), with the stations' day in `stations`. `weather/heights.json` is the mean ground height of each cell and must be made again if the cells change.
+
 The app in arlberg-map reads these files, so a change of their format needs a pull request there too.
 
 ```bash
