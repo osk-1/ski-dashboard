@@ -34,12 +34,14 @@ To record now: Actions tab → "Record snow data" → Run workflow, tick `force`
 | Station readings | every 10 min 07:00–17:00, else hourly |
 | Avalanche bulletins | 05:30, 09:30, 13:30, 17:30, 21:30 |
 | Forecast and map overlays | every 3 h from 04:00 |
-| Snow depth | 09:00 |
+| Snow depth | 07:00 |
 | Bus times | once a week around the season's changes |
 
 Nothing is collected from 22:00 to 04:00. A source that fails is tried again after an hour (stations: next slot); the third failure in a row fails the run, then once a day.
 
 Setup: repository secrets `WEATHER_R2_ACCESS_KEY_ID`, `WEATHER_R2_SECRET_ACCESS_KEY` (an R2 token for that bucket only), `MVO_USERNAME`, `MVO_PASSWORD` (bus times). Run logs of this public repository are public. To test on a branch: Actions → "Record snow data" → Run workflow on that branch, which reads every source and stores nothing.
+
+`snow.json` holds GeoSphere's model in `cm` and, when at least three stations have a fresh value, a `corrected` copy moved towards them (`weather/correct.py`), with the stations' day in `stations`. `weather/heights.json` is the mean ground height of each cell and must be made again if the cells change.
 
 The app in arlberg-map reads these files, so a change of their format needs a pull request there too.
 
