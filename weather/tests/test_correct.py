@@ -6,7 +6,8 @@ from datetime import UTC, datetime
 from correct import HEIGHTS, _places, correct
 
 NOW = datetime(2026, 12, 25, 8, 0, tzinfo=UTC)
-CORNERS = json.loads(HEIGHTS.read_text())["corners"]
+# why: tuples, as snowgrid.parse gives them.
+CORNERS = [tuple(at) for at in json.loads(HEIGHTS.read_text())["corners"]]
 
 
 def station(lon: float, depth: float, time: str = "2026-12-25T07:00Z") -> dict:

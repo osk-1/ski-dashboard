@@ -44,7 +44,7 @@ def _km(a: Place, b: Place) -> float:
 def correct(snow: dict, stations: list[dict], now: datetime) -> dict:
     """Add the corrected depths. Without enough stations, give the model alone."""
     ground = json.loads(HEIGHTS.read_text())
-    if ground["corners"] != snow["corners"]:
+    if ground["corners"] != [list(corner) for corner in snow["corners"]]:
         msg = "heights.json is for other cells"
         raise ValueError(msg)
     places, oldest = _places(snow), utc(now - FRESH)
