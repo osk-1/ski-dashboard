@@ -18,8 +18,8 @@ SLOTS = {
     # why: half past, so that the 17:00 bulletin is out.
     "bulletins": [time(hour, 30) for hour in range(5, CLOSES, 4)],
     "forecast": [time(hour) for hour in range(OPENS, CLOSES, 3)],
-    # why: once a day, with that morning's station readings.
-    "snow": [time(7)],
+    # why: rebuilt once a day. The later slots only matter if the morning failed.
+    "snow": [time(7), time(12), time(18)],
 }
 
 

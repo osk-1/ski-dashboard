@@ -15,11 +15,12 @@ from pathlib import Path
 from zipfile import BadZipFile
 
 import web
-from correct import correct
+from correct import HOURLY, cell_middles, correct, km
 from history import latest, merge, week
 from model import Reading, Station, utc
 from schedule import OPENS, VIENNA, is_due, is_open
 from sources import (
+    avalanche,
     bulletins,
     buses,
     geosphere,
@@ -34,6 +35,8 @@ from store import R2, Folder, Store
 AREA = Path(__file__).parent / "area.geojson"
 STOPS = Path(__file__).parent / "stops.toml"
 STATIONS = {"tirol": tirol, "geosphere": geosphere, "vorarlberg": vorarlberg}
+# why: no data and bare ground are both 0, so an empty picture must not pass.
+LEAST = 1 / 3
 # why: just off the map, but on the ski-dashboard page.
 ALSO = {"KSPI2"}
 # why: not shown, but their history is kept in case that changes.
@@ -231,8 +234,12 @@ class Feed:
             self.store.write("forecast-all.json", {"places": places})
 
     def snow(self, *, anyway: bool = False) -> None:
-        """Update the snow depth. It changes once a day."""
+        """Rebuild the snow depth once a day: hourly model, or else the daily one."""
         if not self.due("snow", SNOW, anyway=anyway):
+            return
+        today = self.now.astimezone(VIENNA).date().isoformat()
+        built = (self.store.read("snow.json") or {}).get("built") == today
+        if built and not anyway:
             return
         address = snowgrid.address(map_bounds(), self.now)
         depth = self.attempt(
@@ -240,12 +247,39 @@ class Feed:
         )
         if depth is None:
             return
+        hourly = self.attempt(
+            "snow-hourly", avalanche.ATTRIBUTION, lambda: self.hourly(depth)
+        )
+        if hourly:
+            depth = hourly | {"day": today, "built": today}
+        elif built:
+            return
         shown = self.store.read("stations.json") or {"stations": []}
         try:
             depth = correct(depth, shown["stations"], self.now)
         except FAULTS:  # why: the model alone is better than an old picture.
             sys.stderr.write(f"not corrected:\n{traceback.format_exc()}\n")
         self.store.write("snow.json", depth)
+
+    def hourly(self, daily: dict) -> dict:
+        """Read the newest hourly depth on its own cells."""
+        address, box = avalanche.latest(self.get(avalanche.CONFIG), self.now)
+        cells = json.loads(HOURLY.read_text())
+        shown = {"corners": cells["corners"], "width": cells["width"]}
+        shown["cm"] = avalanche.depths(self.get(address), box, cells)
+        known = [cm for cm in daily["cm"] if cm is not None]
+        if sum(shown["cm"]) / len(shown["cm"]) < LEAST * sum(known) / len(known):
+            msg = "the picture has far less snow than the daily model"
+            raise ValueError(msg)
+        if max(shown["cm"]) >= avalanche.CAP:
+            places = cell_middles(daily)
+            for i, place in enumerate(cell_middles(shown)):
+                if shown["cm"][i] >= avalanche.CAP:
+                    nearest = min(
+                        range(len(places)), key=lambda j: km(places[j], place)
+                    )
+                    shown["cm"][i] = max(avalanche.CAP, daily["cm"][nearest] or 0)
+        return shown
 
     def overlays(self, *, anyway: bool = False) -> None:
         """Update what the map shows hour by hour, when it is due."""

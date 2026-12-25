@@ -38,12 +38,15 @@ def test_stations_are_read_every_ten_minutes_by_day_and_else_hourly() -> None:
 
 
 def test_the_rest_keeps_its_own_times() -> None:
-    """Every four hours, every three hours and once a day."""
+    """Every four hours, every three hours and three times a day."""
     assert not is_due("bulletins", tried("12:30"), at("16:20"))
     assert is_due("bulletins", tried("12:30"), at("16:30"))
     assert not is_due("forecast", tried("03:00"), at("05:50"))
     assert is_due("forecast", tried("03:00"), at("06:00"))
-    assert not is_due("snow", tried("08:00"), at("20:00"))
+    assert not is_due("snow", tried("08:00"), at("10:50"))
+    assert is_due("snow", tried("08:00"), at("11:00"))
+    assert is_due("snow", tried("11:00"), at("17:00"))
+    assert not is_due("snow", tried("17:00"), at("20:00"))
     assert is_due("snow", tried("08:00"), datetime(2026, 12, 24, 8, tzinfo=UTC))
 
 
