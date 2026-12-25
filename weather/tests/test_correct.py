@@ -3,7 +3,7 @@
 import json
 from datetime import UTC, datetime
 
-from correct import HEIGHTS, _places, correct
+from correct import HEIGHTS, cell_middles, correct
 
 NOW = datetime(2026, 12, 25, 8, 0, tzinfo=UTC)
 # why: tuples, as snowgrid.parse gives them.
@@ -37,7 +37,7 @@ def test_the_map_moves_towards_the_stations_but_not_past_them() -> None:
 def test_cells_lie_where_the_askew_grid_puts_them() -> None:
     """A kilometre off, a station is held against the wrong slope."""
     corners = [[10, 47], [10.4, 47.2], [10.5, 46.8], [10.1, 46.6]]
-    places = _places({"corners": corners, "width": 2, "cm": [0] * 4})
+    places = cell_middles({"corners": corners, "width": 2, "cm": [0] * 4})
     assert [(round(lon, 3), round(lat, 3)) for lon, lat in places] == [
         (10.125, 46.95),
         (10.325, 47.05),
