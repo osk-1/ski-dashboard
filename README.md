@@ -34,7 +34,7 @@ To record now: Actions tab → "Record snow data" → Run workflow, tick `force`
 | Station readings | every 10 min 07:00–17:00, else hourly |
 | Avalanche bulletins | 05:30, 09:30, 13:30, 17:30, 21:30 |
 | Forecast and map overlays | every 3 h from 04:00 |
-| Snow depth | 09:00 |
+| Snow depth | 07:00 |
 | Bus times | once a week around the season's changes |
 
 Nothing is collected from 22:00 to 04:00. A source that fails is tried again after an hour (stations: next slot); the third failure in a row fails the run, then once a day.
