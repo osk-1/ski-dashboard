@@ -65,6 +65,8 @@ MODEL = "geosphere_seamless"
 HEIGHTS = (1000, 1500, 2000, 2500, 3000)
 # why: about 1 km apart in the detail boxes, and about 5 km apart elsewhere.
 FINE, COARSE = (27, 26), (6, 6)
+# why: shelter changes within a few km, so wind is asked about 2 km apart elsewhere.
+WIND = (14, 13)
 # why: each point counts as one free call, and only 600 may come in a minute.
 BATCH, PAUSE = 250, 30
 # why: hours from now, a day back and three ahead, one picture every third hour.
@@ -203,9 +205,9 @@ def _spread(coarse: Series, at: int) -> float | None:
 
 
 def _nearest(at: int) -> int:
-    """Give the far point closest to a fine cell."""
+    """Give the far wind point closest to a fine cell."""
     row, column = divmod(at, FINE[0])
-    return (row * COARSE[1] // FINE[1]) * COARSE[0] + column * COARSE[0] // FINE[0]
+    return (row * WIND[1] // FINE[1]) * WIND[0] + column * WIND[0] // FINE[0]
 
 
 def fetch_overlays(
@@ -220,7 +222,7 @@ def fetch_overlays(
     close = [i for i, point in enumerate(fine) if any(_inside(point, b) for b in boxes)]
     points = _cells(bounds, COARSE) + [fine[i] for i in close]
     asked = [(point, height) for height in HEIGHTS for point in points]
-    found = _ask(get, asked, ",".join(("snowfall", *ASKED)), MODEL, pause)
+    found = _ask(get, asked, "snowfall,temperature_2m", MODEL, pause)
     levels = [list(level) for level in batched(found, len(points), strict=True)]
     size = COARSE[0] * COARSE[1]
 
@@ -233,9 +235,20 @@ def fetch_overlays(
         ]
 
     steps = _steps(now)
-    # why: wind is the same at every height asked for, and a direction cannot be mixed.
-    own = dict(zip(close, levels[0][size:], strict=True))
-    near = [own.get(i, levels[0][_nearest(i)]) for i in range(len(fine))]
+    # why: a direction cannot be mixed, so a far cell takes its nearest point whole.
+    far = sorted({_nearest(i) for i in range(len(fine)) if i not in close})
+    spots = _cells(bounds, WIND)
+    # why: by default a sheltered model cell of about the asked height is taken instead.
+    wind = _ask(
+        get,
+        [(fine[i], HEIGHTS[0]) for i in close] + [(spots[i], HEIGHTS[0]) for i in far],
+        ",".join(ASKED[1:]),
+        f"{MODEL}&cell_selection=nearest",
+        pause,
+    )
+    own = dict(zip(close, wind, strict=False))
+    apart = dict(zip(far, wind[len(close) :], strict=True))
+    near = [own[i] if i in own else apart[_nearest(i)] for i in range(len(fine))]
     return {
         "time": f"{now:%Y-%m-%dT%H}:00Z",
         "bounds": list(bounds),
