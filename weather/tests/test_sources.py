@@ -250,6 +250,37 @@ def test_new_snow_with_a_missing_hour_has_no_value() -> None:
     assert {cm for picture in found["snow"] for cm in picture} == {None}
 
 
+def test_wind_far_from_the_boxes_is_asked_close_by() -> None:
+    """One sheltered spot must not calm the map for kilometres around."""
+
+    def get(url: str) -> bytes:
+        """Give every point its own longitude as its wind."""
+        query = parse_qs(urlsplit(url).query)
+        names = query["hourly"][0].split(",")
+        if "wind_gusts_10m" in names:
+            assert query["cell_selection"] == ["nearest"]
+        return json.dumps(
+            [
+                {
+                    "utc_offset_seconds": 0,
+                    "hourly_units": {},
+                    "hourly": {"time": ["2026-12-23T09:00"]}
+                    | {name: [float(lon)] for name in names},
+                }
+                for lon in query["longitude"][0].split(",")
+            ]
+        ).encode()
+
+    now = datetime(2026, 12, 23, 9, tzinfo=UTC)
+    bounds = (10.0, 47.0, 10.4, 47.2)
+    found = openmeteo.fetch_overlays(get, bounds, [], now, lambda _: None)
+    row = found["gust"][found["hours"].index(0)][: found["width"]]
+    assert len(set(row)) == openmeteo.WIND[0]
+    assert (
+        max(abs(lon - (10 + (x + 0.5) * 0.4 / 27)) for x, lon in enumerate(row)) < 0.025
+    )
+
+
 def test_snow_depth_lies_where_it_belongs() -> None:
     """Turned or mirrored, it would show deep snow in the wrong valley."""
     cells = [
